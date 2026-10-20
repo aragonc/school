@@ -104,6 +104,11 @@
                                    class="btn btn-sm btn-primary" title="Ver notas">
                                     <i class="fas fa-table"></i> Notas
                                 </a>
+                                <button class="btn btn-sm btn-info ml-1"
+                                        onclick="openDuplicateModal({{ reg.id }}, {{ reg.classroom_course_id }}, '{{ reg.course_title|e('js') }} – {{ reg.period|e('js') }}')"
+                                        title="Duplicar registro en otro período">
+                                    <i class="fas fa-copy"></i> Duplicar
+                                </button>
                                 {% if reg.status == 'draft' and (reg.created_by == current_user_id or is_admin) %}
                                 <button class="btn btn-sm btn-success ml-1"
                                         onclick="submitRegistro({{ reg.id }}, '{{ reg.course_title|e('js') }} – {{ reg.period|e('js') }}')"
@@ -311,6 +316,47 @@
     </div>
 </div>
 
+{# ===== Modal: Duplicar Registro ===== #}
+<div class="modal fade" id="modalDuplicate" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-info text-white">
+                <h5 class="modal-title"><i class="fas fa-copy mr-2"></i>Duplicar Registro</h5>
+                <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-3">Registro de origen: <strong id="duplicateLabel"></strong></p>
+                <div class="form-group">
+                    <label class="font-weight-bold">Período de destino <span class="text-danger">*</span></label>
+                    <select id="selDuplicatePeriod" class="form-control">
+                        <option value="">— Selecciona —</option>
+                        {% for p in periods %}
+                        <option value="{{ p.name }}">
+                            {{ p.name }}{% if p.date_start %} ({{ p.date_start }} – {{ p.date_end }}){% endif %}
+                        </option>
+                        {% endfor %}
+                    </select>
+                    <small class="form-text text-muted">Los períodos que ya tienen registro para este curso aparecen deshabilitados.</small>
+                </div>
+                <div class="custom-control custom-checkbox">
+                    <input type="checkbox" class="custom-control-input" id="chkDuplicateNotas" checked>
+                    <label class="custom-control-label" for="chkDuplicateNotas">Copiar también las notas de los estudiantes</label>
+                </div>
+                <p class="text-muted small mt-3 mb-0">
+                    <i class="fas fa-info-circle mr-1"></i>Se copian competencias, capacidades, criterios y enfoques transversales.
+                    El nuevo registro se crea en estado <strong>Borrador</strong>.
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-info" id="btnDuplicateConfirm" onclick="doDuplicate()">
+                    <i class="fas fa-copy mr-1"></i> Duplicar
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 {# ===== Modal: Confirmar Eliminar ===== #}
 <div class="modal fade" id="modalDelete" tabindex="-1" role="dialog">
     <div class="modal-dialog" role="document">
@@ -335,7 +381,52 @@
 
 <script>
 const AJAX_URL = '{{ ajax_url }}';
+const USED_PERIODS = {{ used_periods|json_encode|raw }};
 let deleteId = null;
+let duplicateId = null;
+
+function openDuplicateModal(id, classroomCourseId, label) {
+    duplicateId = id;
+    $('#duplicateLabel').text(label);
+    const used = USED_PERIODS[classroomCourseId] || [];
+    $('#selDuplicatePeriod option').each(function() {
+        const val = $(this).val();
+        if (!val) return;
+        const taken = used.indexOf(val.toUpperCase()) !== -1;
+        $(this).prop('disabled', taken).text($(this).text().trim().replace(/ \(ya existe\)$/, '') + (taken ? ' (ya existe)' : ''));
+    });
+    $('#selDuplicatePeriod').val('');
+    $('#chkDuplicateNotas').prop('checked', true);
+    $('#btnDuplicateConfirm').prop('disabled', false).html('<i class="fas fa-copy mr-1"></i> Duplicar');
+    $('#modalDuplicate').modal('show');
+}
+
+function doDuplicate() {
+    if (!duplicateId) return;
+    const period = $('#selDuplicatePeriod').val();
+    if (!period) {
+        alert('Selecciona el período de destino');
+        return;
+    }
+    $('#btnDuplicateConfirm').prop('disabled', true).html('<i class="fas fa-spinner fa-spin mr-1"></i> Duplicando...');
+
+    $.post(AJAX_URL, {
+        action: 'duplicate_registro',
+        id: duplicateId,
+        period: period,
+        copy_notas: $('#chkDuplicateNotas').is(':checked') ? 1 : 0
+    }, function(res) {
+        if (res.success) {
+            location.reload();
+        } else {
+            alert(res.message || 'Error al duplicar el registro');
+            $('#btnDuplicateConfirm').prop('disabled', false).html('<i class="fas fa-copy mr-1"></i> Duplicar');
+        }
+    }, 'json').fail(function() {
+        alert('Error de comunicación');
+        $('#btnDuplicateConfirm').prop('disabled', false).html('<i class="fas fa-copy mr-1"></i> Duplicar');
+    });
+}
 
 function openCreateModal() {
     $('#formCreate')[0].reset();

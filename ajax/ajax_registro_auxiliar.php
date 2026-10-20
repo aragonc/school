@@ -127,6 +127,60 @@ switch ($action) {
         echo json_encode(['success' => true, 'id' => $registroId]);
         break;
 
+    case 'duplicate_registro':
+        $sourceId     = (int) ($_POST['id'] ?? 0);
+        $targetPeriod = trim($_POST['period'] ?? '');
+        $copyNotas    = !empty($_POST['copy_notas']);
+
+        if ($sourceId <= 0 || $targetPeriod === '') {
+            echo json_encode(['success' => false, 'message' => 'Selecciona el período de destino']);
+            exit;
+        }
+        if (!_userCanEditRegistro($sourceId, $userId, $isAdmin)) {
+            echo json_encode(['success' => false, 'message' => 'Sin permisos']);
+            exit;
+        }
+
+        $rTable = Database::get_main_table(SchoolPlugin::TABLE_SCHOOL_REGISTRO_AUXILIAR);
+        $source = Database::fetch_array(Database::query(
+            "SELECT * FROM $rTable WHERE id = $sourceId LIMIT 1"
+        ), 'ASSOC');
+        if (!$source) {
+            echo json_encode(['success' => false, 'message' => 'Registro no encontrado']);
+            exit;
+        }
+
+        $classroomCourseId = (int) $source['classroom_course_id'];
+        $period_e          = Database::escape_string($targetPeriod);
+
+        $existing = Database::fetch_array(Database::query(
+            "SELECT id FROM $rTable WHERE classroom_course_id = $classroomCourseId AND period = '$period_e' LIMIT 1"
+        ), 'ASSOC');
+        if ($existing) {
+            echo json_encode(['success' => false, 'message' => 'Ya existe un registro para este curso en el período ' . $targetPeriod]);
+            exit;
+        }
+
+        // The copy always starts as a draft owned by the current user
+        $gradeType_e = Database::escape_string($source['grade_type']);
+        $areaId      = (int) $source['area_id'];
+        $now         = date('Y-m-d H:i:s');
+        Database::query(
+            "INSERT INTO $rTable (classroom_course_id, period, grade_type, area_id, created_by, created_at, updated_at)
+             VALUES ($classroomCourseId, '$period_e', '$gradeType_e', $areaId, $userId, '$now', '$now')"
+        );
+        $newId = (int) Database::insert_id();
+
+        try {
+            _copyRegistroContent($sourceId, $newId, $copyNotas);
+        } catch (Exception $e) {
+            _deleteRegistro($newId);
+            echo json_encode(['success' => false, 'message' => 'Error al duplicar el registro']);
+            exit;
+        }
+        echo json_encode(['success' => true, 'id' => $newId]);
+        break;
+
     case 'delete_registro':
         $registroId = (int) ($_POST['id'] ?? 0);
         if ($registroId <= 0) {
@@ -727,12 +781,84 @@ function _deleteRegistro(int $registroId): void
     $rcTable   = Database::get_main_table(SchoolPlugin::TABLE_SCHOOL_REGISTRO_AUX_COMPETENCIA);
     $rCapTable = Database::get_main_table(SchoolPlugin::TABLE_SCHOOL_REGISTRO_AUX_CAPACIDAD);
     $nTable    = Database::get_main_table(SchoolPlugin::TABLE_SCHOOL_REGISTRO_AUX_NOTA);
+    $efTable   = Database::get_main_table(SchoolPlugin::TABLE_SCHOOL_REGISTRO_AUX_ENFOQUE);
 
     Database::query("DELETE FROM $nTable WHERE registro_id = $registroId");
+    Database::query("DELETE FROM $efTable WHERE registro_id = $registroId");
     $rcRes = Database::query("SELECT id FROM $rcTable WHERE registro_id = $registroId");
     while ($rcRow = Database::fetch_array($rcRes, 'ASSOC')) {
         Database::query("DELETE FROM $rCapTable WHERE registro_comp_id = {$rcRow['id']}");
     }
     Database::query("DELETE FROM $rcTable WHERE registro_id = $registroId");
     Database::query("DELETE FROM $rTable WHERE id = $registroId");
+}
+
+/**
+ * Copies competencias, capacidades (with criterios), enfoques and optionally
+ * notas from one registro into another, remapping the internal ids.
+ */
+function _copyRegistroContent(int $sourceId, int $targetId, bool $copyNotas): void
+{
+    $rcTable   = Database::get_main_table(SchoolPlugin::TABLE_SCHOOL_REGISTRO_AUX_COMPETENCIA);
+    $rCapTable = Database::get_main_table(SchoolPlugin::TABLE_SCHOOL_REGISTRO_AUX_CAPACIDAD);
+    $nTable    = Database::get_main_table(SchoolPlugin::TABLE_SCHOOL_REGISTRO_AUX_NOTA);
+    $efTable   = Database::get_main_table(SchoolPlugin::TABLE_SCHOOL_REGISTRO_AUX_ENFOQUE);
+
+    // old aux_capacidad id => new aux_capacidad id
+    $capMap = [];
+
+    $rcRes = Database::query(
+        "SELECT id, competencia_id, is_transversal, order_index FROM $rcTable
+         WHERE registro_id = $sourceId ORDER BY order_index ASC"
+    );
+    while ($rc = Database::fetch_array($rcRes, 'ASSOC')) {
+        Database::query(
+            "INSERT INTO $rcTable (registro_id, competencia_id, is_transversal, order_index)
+             VALUES ($targetId, " . (int) $rc['competencia_id'] . ", " . (int) $rc['is_transversal'] . ", " . (int) $rc['order_index'] . ")"
+        );
+        $newRcId = (int) Database::insert_id();
+
+        $capRes = Database::query(
+            "SELECT id, capacidad_id, is_transversal, order_index, criterio FROM $rCapTable
+             WHERE registro_comp_id = " . (int) $rc['id'] . " ORDER BY order_index ASC"
+        );
+        while ($cap = Database::fetch_array($capRes, 'ASSOC')) {
+            $criterio_e = Database::escape_string($cap['criterio']);
+            Database::query(
+                "INSERT INTO $rCapTable (registro_comp_id, capacidad_id, is_transversal, order_index, criterio)
+                 VALUES ($newRcId, " . (int) $cap['capacidad_id'] . ", " . (int) $cap['is_transversal'] . ", " . (int) $cap['order_index'] . ", '$criterio_e')"
+            );
+            $capMap[(int) $cap['id']] = (int) Database::insert_id();
+        }
+    }
+
+    $efRes = Database::query(
+        "SELECT enfoque_id, nombre, valores, actitudes, order_index FROM $efTable
+         WHERE registro_id = $sourceId ORDER BY order_index ASC"
+    );
+    while ($ef = Database::fetch_array($efRes, 'ASSOC')) {
+        $nombre_e    = Database::escape_string($ef['nombre']);
+        $valores_e   = Database::escape_string($ef['valores']);
+        $actitudes_e = Database::escape_string($ef['actitudes']);
+        Database::query(
+            "INSERT INTO $efTable (registro_id, enfoque_id, nombre, valores, actitudes, order_index)
+             VALUES ($targetId, " . (int) $ef['enfoque_id'] . ", '$nombre_e', '$valores_e', '$actitudes_e', " . (int) $ef['order_index'] . ")"
+        );
+    }
+
+    if ($copyNotas && !empty($capMap)) {
+        $now  = date('Y-m-d H:i:s');
+        $nRes = Database::query(
+            "SELECT aux_capacidad_id, student_id, nota FROM $nTable WHERE registro_id = $sourceId"
+        );
+        while ($n = Database::fetch_array($nRes, 'ASSOC')) {
+            $oldCapId = (int) $n['aux_capacidad_id'];
+            if (!isset($capMap[$oldCapId])) continue;
+            $nota_e = Database::escape_string($n['nota']);
+            Database::query(
+                "INSERT INTO $nTable (registro_id, aux_capacidad_id, student_id, nota, updated_at)
+                 VALUES ($targetId, {$capMap[$oldCapId]}, " . (int) $n['student_id'] . ", '$nota_e', '$now')"
+            );
+        }
+    }
 }

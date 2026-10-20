@@ -134,12 +134,14 @@ if ($isAdmin) {
                       ORDER BY l.order_index ASC, g.order_index ASC, sec.name ASC, c.title ASC, r.period ASC";
 }
 
-$registros = [];
+$registros   = [];
+$usedPeriods = []; // classroom_course_id => [period, ...] (used by the duplicate modal)
 $res = Database::query($registros_sql);
 while ($row = Database::fetch_array($res, 'ASSOC')) {
     $row['classroom_label'] = $row['level_name'] . ' — ' . $row['grade_name'] .
                               (!empty($row['section_name']) ? ' Sec. ' . $row['section_name'] : '');
     $registros[] = $row;
+    $usedPeriods[(int) $row['classroom_course_id']][] = mb_strtoupper($row['period']);
 }
 
 // Detect if current user is tutor of any classroom in the active year
@@ -213,6 +215,7 @@ $periodsAjaxUrl = api_get_path(WEB_PLUGIN_PATH) . 'school/ajax/ajax_academic_per
 
 $plugin->assign('teacher_courses',       $teacherCourses);
 $plugin->assign('registros',             $registros);
+$plugin->assign('used_periods',          $usedPeriods);
 $plugin->assign('areas',                 $areas);
 $plugin->assign('periods',               $periods);
 $plugin->assign('ajax_url',              $ajaxUrl);
