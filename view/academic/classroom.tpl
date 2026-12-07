@@ -189,6 +189,35 @@
             </small>
             <div id="classroomMeetMsg" class="alert py-2 px-3 mt-2 mb-0 d-none" style="font-size:13px;"></div>
         </div>
+
+        {# ── Enlace de la pizarra digital (tizaia.app) de la sesión ── #}
+        <div id="classroom-board-box" class="mt-3">
+            <label for="classroomBoardUrl" class="font-weight-bold mb-1" style="font-size:13px;">
+                <i class="fas fa-chalkboard mr-1" style="color:#6d28d9;"></i> Pizarra digital (tizaia.app)
+                <span id="classroomBoardStatus" class="badge ml-1 {{ board_url ? 'badge-success' : 'badge-secondary' }}">
+                    {{ board_url ? 'Configurado' : 'Sin enlace' }}
+                </span>
+            </label>
+            <div class="input-group input-group-sm">
+                <input type="url" id="classroomBoardUrl" class="form-control"
+                       value="{{ board_url|e('html_attr') }}"
+                       placeholder="https://tizaia.app/..." autocomplete="off">
+                <div class="input-group-append">
+                    <a id="classroomBoardOpen" href="{{ board_url ? board_url : '#' }}" target="_blank" rel="noopener noreferrer"
+                       class="btn btn-outline-secondary {% if not board_url %}d-none{% endif %}" title="Abrir la pizarra">
+                        <i class="fas fa-external-link-alt"></i>
+                    </a>
+                    <button type="button" class="btn btn-primary" id="btnSaveClassroomBoard">
+                        <i class="fas fa-save mr-1"></i> Guardar
+                    </button>
+                </div>
+            </div>
+            <small class="form-text text-muted">
+                Docentes y alumnos de esta sesión verán el botón <strong>Pizarra</strong>.
+                Deja el campo vacío y guarda para quitar el enlace.
+            </small>
+            <div id="classroomBoardMsg" class="alert py-2 px-3 mt-2 mb-0 d-none" style="font-size:13px;"></div>
+        </div>
         {% else %}
         <p class="text-muted mb-0" style="font-size:13px;">
             <i class="fas fa-info-circle mr-1"></i> Sin sesión asignada. Asigna una sesión de Chamilo para luego inscribir a los alumnos del aula.
@@ -1169,6 +1198,53 @@ function enrollToSession() {
                 $status.classList.toggle('badge-success', url !== '');
                 $status.classList.toggle('badge-secondary', url === '');
                 showMsg(url ? 'Enlace de Google Meet guardado.' : 'Enlace de Google Meet eliminado.', 'success');
+            })
+            .catch(function () { showMsg('Error de conexión. Inténtalo nuevamente.', 'danger'); })
+            .then(function () { $save.disabled = false; });
+    });
+})();
+
+// ── Enlace de la pizarra digital (tizaia.app) de la sesión del aula ──
+(function () {
+    var $input = document.getElementById('classroomBoardUrl');
+    if (!$input) { return; }
+    var $save   = document.getElementById('btnSaveClassroomBoard');
+    var $open   = document.getElementById('classroomBoardOpen');
+    var $status = document.getElementById('classroomBoardStatus');
+    var $msg    = document.getElementById('classroomBoardMsg');
+
+    function showMsg(text, type) {
+        $msg.textContent = text;
+        $msg.className = 'alert alert-' + type + ' py-2 px-3 mt-2 mb-0';
+    }
+
+    $input.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); $save.click(); }
+    });
+
+    $save.addEventListener('click', function () {
+        var fd = new FormData();
+        fd.append('action', 'save_session_board');
+        fd.append('session_id', {{ classroom.session_id|default(0) }});
+        fd.append('board_url', $input.value.trim());
+
+        $save.disabled = true;
+        $msg.classList.add('d-none');
+        fetch(ajaxUrl, { method: 'POST', body: fd, credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (!data.success) {
+                    showMsg(data.message || 'No se pudo guardar el enlace.', 'danger');
+                    return;
+                }
+                var url = data.board_url || '';
+                $input.value = url;
+                $open.setAttribute('href', url || '#');
+                $open.classList.toggle('d-none', url === '');
+                $status.textContent = url ? 'Configurado' : 'Sin enlace';
+                $status.classList.toggle('badge-success', url !== '');
+                $status.classList.toggle('badge-secondary', url === '');
+                showMsg(url ? 'Enlace de la pizarra guardado.' : 'Enlace de la pizarra eliminado.', 'success');
             })
             .catch(function () { showMsg('Error de conexión. Inténtalo nuevamente.', 'danger'); })
             .then(function () { $save.disabled = false; });

@@ -65,6 +65,7 @@ if(class_exists('SencePlugin')){
 }
 
 $plugin->assign('meet_url', $plugin->getSessionMeetUrl((int) $sessionId));
+$plugin->assign('board_url', $plugin->getSessionBoardUrl((int) $sessionId));
 $plugin->assign('session', $session);
 $plugin->assign('intro_text', $introText);
 $plugin->assign('course', $courseInfo);

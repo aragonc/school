@@ -34,6 +34,8 @@ if ($enable) {
     if (api_is_platform_admin()) {
         // Crea el campo extra de sesión "google_meet_url" (visible también al editar la sesión en Chamilo)
         $plugin->ensureSessionMeetField();
+        // Y el campo "tizaia_board_url" para la pizarra digital
+        $plugin->ensureSessionBoardField();
     }
     $countries = $plugin->getCountriesData();
     $sessionsCategories = $plugin->getSessionsByCategory($userId);

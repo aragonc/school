@@ -1990,6 +1990,7 @@ class SchoolPlugin extends Plugin
                 $row['session_image_mobile'] = self::get_svg_icon('course', $row['name'], 22, true);
                 $row['certificate_url'] = api_get_path(WEB_PLUGIN_PATH) . 'school/src/certificate_regular.php?id_session=' . $row['id'];
                 $row['meet_url'] = $this->getSessionMeetUrl((int) $row['id']);
+                $row['board_url'] = $this->getSessionBoardUrl((int) $row['id']);
                 $row['can_edit_meet'] = $isAdmin;
                 if (is_null($row['id_category'])) {
                     $row['id_category'] = 4;
@@ -2081,7 +2082,7 @@ class SchoolPlugin extends Plugin
     }
 
     /**
-     * Sesiones con enlace de Google Meet que debe ver el usuario en su dashboard:
+     * Sesiones con enlace de Google Meet y/o pizarra digital que debe ver el usuario en su dashboard:
      * las sesiones en las que está inscrito (alumno, docente de curso o coach), más,
      * para docentes, las sesiones de las aulas del año activo donde es tutor o auxiliar.
      *
@@ -2092,11 +2093,12 @@ class SchoolPlugin extends Plugin
         $meetSessions = [];
         foreach ($categories as $category) {
             foreach ($category['sessions'] as $session) {
-                if (!empty($session['meet_url'])) {
+                if (!empty($session['meet_url']) || !empty($session['board_url'])) {
                     $meetSessions[(int) $session['id']] = [
                         'id' => (int) $session['id'],
                         'name' => $session['name'],
-                        'meet_url' => $session['meet_url'],
+                        'meet_url' => $session['meet_url'] ?? '',
+                        'board_url' => $session['board_url'] ?? '',
                     ];
                 }
             }
@@ -2120,11 +2122,13 @@ class SchoolPlugin extends Plugin
                     continue;
                 }
                 $meetUrl = $this->getSessionMeetUrl($sessionId);
-                if ($meetUrl !== '') {
+                $boardUrl = $this->getSessionBoardUrl($sessionId);
+                if ($meetUrl !== '' || $boardUrl !== '') {
                     $meetSessions[$sessionId] = [
                         'id' => $sessionId,
                         'name' => $row['name'],
                         'meet_url' => $meetUrl,
+                        'board_url' => $boardUrl,
                     ];
                 }
             }
@@ -2147,6 +2151,97 @@ class SchoolPlugin extends Plugin
     public function saveSessionMeetUrl(int $sessionId, string $url): bool
     {
         $fieldId = $this->ensureSessionMeetField();
+        if (!$fieldId) {
+            return false;
+        }
+        $fieldValue = new ExtraFieldValue('session');
+        $fieldValue->save([
+            'field_id' => $fieldId,
+            'item_id' => $sessionId,
+            'value' => $url,
+        ]);
+
+        return true;
+    }
+
+    // ==================== PIZARRA DIGITAL (TIZAIA) POR SESIÓN ====================
+
+    const SESSION_BOARD_FIELD = 'tizaia_board_url';
+
+    /**
+     * Crea (si no existe) el campo extra de sesión donde se guarda el enlace de la pizarra digital de tizaia.app.
+     */
+    public function ensureSessionBoardField(): int
+    {
+        $extraField = new ExtraField('session');
+
+        return (int) $extraField->save([
+            'variable' => self::SESSION_BOARD_FIELD,
+            'display_text' => 'Enlace de la pizarra digital (Tizaia)',
+            'field_type' => ExtraField::FIELD_TYPE_TEXT,
+            'visible_to_self' => 1,
+            'visible_to_others' => 1,
+            'changeable' => 1,
+            'filter' => 0,
+        ]);
+    }
+
+    /**
+     * Devuelve el enlace de la pizarra digital de una sesión ('' si no tiene).
+     */
+    public function getSessionBoardUrl(int $sessionId): string
+    {
+        if ($sessionId <= 0) {
+            return '';
+        }
+        $fieldValue = new ExtraFieldValue('session');
+        $value = $fieldValue->get_values_by_handler_and_field_variable($sessionId, self::SESSION_BOARD_FIELD);
+
+        return !empty($value['value']) ? (string) $value['value'] : '';
+    }
+
+    /**
+     * Normaliza y valida un enlace de pizarra de tizaia.app (o un subdominio).
+     * Devuelve la URL normalizada (https), '' si viene vacía, o null si no es válida.
+     */
+    public function normalizeBoardUrl(string $url): ?string
+    {
+        $url = trim($url);
+        if ($url === '') {
+            return '';
+        }
+        if (!preg_match('#^https?://#i', $url)) {
+            $url = 'https://' . $url;
+        }
+        $parts = parse_url($url);
+        if (empty($parts['host'])) {
+            return null;
+        }
+        $host = strtolower($parts['host']);
+        if ($host !== 'tizaia.app' && substr($host, -strlen('.tizaia.app')) !== '.tizaia.app') {
+            return null;
+        }
+        $path = $parts['path'] ?? '';
+        if (($path === '' || $path === '/') && empty($parts['query']) && empty($parts['fragment'])) {
+            return null;
+        }
+        $normalized = 'https://' . $host . ($path === '' ? '/' : $path);
+        if (!empty($parts['query'])) {
+            $normalized .= '?' . $parts['query'];
+        }
+        if (!empty($parts['fragment'])) {
+            $normalized .= '#' . $parts['fragment'];
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * Guarda (o borra, si $url es '') el enlace de la pizarra digital de una sesión.
+     */
+    public function saveSessionBoardUrl(int $sessionId, string $url): bool
+    {
+        $fieldId = $this->ensureSessionBoardField();
         if (!$fieldId) {
             return false;
         }

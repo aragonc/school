@@ -43,12 +43,16 @@ $unsyncedCourses = !empty($classroom['session_id'])
     : [];
 
 $meetUrl = '';
+$boardUrl = '';
 if (!empty($classroom['session_id'])) {
     $plugin->ensureSessionMeetField();
+    $plugin->ensureSessionBoardField();
     $meetUrl = $plugin->getSessionMeetUrl((int) $classroom['session_id']);
+    $boardUrl = $plugin->getSessionBoardUrl((int) $classroom['session_id']);
 }
 
 $plugin->assign('meet_url',        $meetUrl);
+$plugin->assign('board_url',       $boardUrl);
 $plugin->assign('classroom',       $classroom);
 $plugin->assign('students',        $students);
 $plugin->assign('auxiliaries',     $auxiliaries);

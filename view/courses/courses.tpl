@@ -161,12 +161,19 @@
                             <i class="fas fa-video meet-icon"></i>
                             <span class="meet-label">¡Entrar a clase!</span>
                         </a>
+                        <a href="{{ session.board_url }}" target="_blank" rel="noopener noreferrer"
+                           class="btn-board-join {% if not session.board_url %}d-none{% endif %}"
+                           data-board-join="{{ session.id }}" title="Abrir la pizarra digital de la clase">
+                            <i class="fas fa-chalkboard"></i>
+                            <span>Pizarra</span>
+                        </a>
                         {% if session.can_edit_meet %}
                         <button type="button" class="btn btn-sm btn-meet-config"
                                 data-session-id="{{ session.id }}"
                                 data-session-name="{{ session.name|e('html_attr') }}"
                                 data-meet-url="{{ session.meet_url|e('html_attr') }}"
-                                title="Configurar enlace de Google Meet">
+                                data-board-url="{{ session.board_url|e('html_attr') }}"
+                                title="Configurar enlaces de Google Meet y pizarra digital">
                             <i class="fas fa-cog"></i>
                         </button>
                         {% endif %}
@@ -581,6 +588,12 @@ a.course-card-header:hover {
                     <i class="fas fa-video meet-icon"></i>
                     <span class="meet-label">¡Entrar a clase!</span>
                 </a>
+                <a href="{{ session.board_url }}" target="_blank" rel="noopener noreferrer"
+                   class="btn-board-join btn-board-join-block mb-2 {% if not session.board_url %}d-none{% endif %}"
+                   data-board-join="{{ session.id }}" title="Abrir la pizarra digital de la clase">
+                    <i class="fas fa-chalkboard"></i>
+                    <span>Pizarra</span>
+                </a>
                 <button type="button" class="btn btn-primary btn-sm btn-block btn-grid-goto-list"
                         data-anchor="category_{{ category.category_id }}">
                     <i class="fas fa-list mr-1"></i> Ver cursos
@@ -622,7 +635,7 @@ a.course-card-header:hover {
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="modalSessionMeetLabel">
-                    <i class="fas fa-video mr-1"></i> Enlace de Google Meet
+                    <i class="fas fa-video mr-1"></i> Enlaces de la clase
                 </h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar">
                     <span aria-hidden="true">&times;</span>
@@ -635,6 +648,15 @@ a.course-card-header:hover {
                        placeholder="https://meet.google.com/abc-defg-hij" autocomplete="off">
                 <small class="form-text text-muted">
                     Los docentes y alumnos de esta sesión verán el botón <strong>¡Entrar a clase!</strong>.
+                    Deja el campo vacío y guarda para quitar el enlace.
+                </small>
+                <label for="boardUrlInput" class="font-weight-bold mt-3" style="font-size:13px;">
+                    <i class="fas fa-chalkboard mr-1" style="color:#6d28d9;"></i> Pizarra digital (tizaia.app)
+                </label>
+                <input type="url" id="boardUrlInput" class="form-control"
+                       placeholder="https://tizaia.app/..." autocomplete="off">
+                <small class="form-text text-muted">
+                    Los docentes y alumnos de esta sesión verán el botón <strong>Pizarra</strong>.
                     Deja el campo vacío y guarda para quitar el enlace.
                 </small>
                 <div id="meetError" class="alert alert-danger py-2 px-3 mt-2 mb-0 d-none" style="font-size:13px;"></div>
@@ -653,6 +675,7 @@ a.course-card-header:hover {
     var MEET_ENDPOINT = '{{ _p.web_plugin }}school/src/courses/session_meet.php';
     var _meetBtn = null;
     var $input   = document.getElementById('meetUrlInput');
+    var $boardInput = document.getElementById('boardUrlInput');
     var $error   = document.getElementById('meetError');
     var $saveBtn = document.getElementById('btnSaveMeet');
 
@@ -663,6 +686,7 @@ a.course-card-header:hover {
         _meetBtn = btn;
         document.getElementById('meetSessionName').textContent = btn.getAttribute('data-session-name');
         $input.value = btn.getAttribute('data-meet-url') || '';
+        $boardInput.value = btn.getAttribute('data-board-url') || '';
         $error.classList.add('d-none');
         $('#modalSessionMeet').modal('show');
     });
@@ -676,6 +700,7 @@ a.course-card-header:hover {
         fd.append('action', 'save');
         fd.append('session_id', sessionId);
         fd.append('meet_url', $input.value.trim());
+        fd.append('board_url', $boardInput.value.trim());
 
         $saveBtn.disabled = true;
         $error.classList.add('d-none');
@@ -688,8 +713,14 @@ a.course-card-header:hover {
                     return;
                 }
                 var url = data.meet_url || '';
+                var boardUrl = data.board_url || '';
                 document.querySelectorAll('.btn-meet-config[data-session-id="' + sessionId + '"]').forEach(function (b) {
                     b.setAttribute('data-meet-url', url);
+                    b.setAttribute('data-board-url', boardUrl);
+                });
+                document.querySelectorAll('[data-board-join="' + sessionId + '"]').forEach(function (a) {
+                    a.setAttribute('href', boardUrl);
+                    a.classList.toggle('d-none', boardUrl === '');
                 });
                 document.querySelectorAll('[data-meet-join="' + sessionId + '"]').forEach(function (a) {
                     a.setAttribute('href', url);

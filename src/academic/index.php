@@ -44,11 +44,13 @@ $sections = AcademicManager::getSections(true);
 $teachers = AcademicManager::getTeachers();
 
 // Enlace de Google Meet de la sesión vinculada a cada aula
+// y de la pizarra digital (tizaia.app)
 $plugin->ensureSessionMeetField();
+$plugin->ensureSessionBoardField();
 foreach ($classrooms as &$classroomRow) {
-    $classroomRow['meet_url'] = !empty($classroomRow['session_id'])
-        ? $plugin->getSessionMeetUrl((int) $classroomRow['session_id'])
-        : '';
+    $classroomSessionId = (int) ($classroomRow['session_id'] ?? 0);
+    $classroomRow['meet_url'] = $plugin->getSessionMeetUrl($classroomSessionId);
+    $classroomRow['board_url'] = $plugin->getSessionBoardUrl($classroomSessionId);
 }
 unset($classroomRow);
 

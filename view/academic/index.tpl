@@ -103,10 +103,22 @@
                                         title="{{ c.meet_url ? 'Google Meet: ' ~ c.meet_url : 'Agregar enlace de Google Meet' }}">
                                     <i class="fas fa-video"></i>
                                 </button>
+                                <button type="button"
+                                        class="btn btn-sm btn-classroom-board {{ c.board_url ? 'btn-board-on' : 'btn-board-off' }}"
+                                        data-session-id="{{ c.session_id }}"
+                                        data-classroom-name="{{ (c.grade_name ~ ' ' ~ c.section_name ~ ' — ' ~ levelName)|e('html_attr') }}"
+                                        data-board-url="{{ c.board_url|e('html_attr') }}"
+                                        title="{{ c.board_url ? 'Pizarra digital: ' ~ c.board_url : 'Agregar enlace de la pizarra digital (tizaia.app)' }}">
+                                    <i class="fas fa-chalkboard"></i>
+                                </button>
                                 {% else %}
                                 <button type="button" class="btn btn-sm btn-outline-secondary" disabled
                                         title="Asigne una sesión al aula para poder agregar el enlace de Google Meet">
                                     <i class="fas fa-video-slash"></i>
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" disabled
+                                        title="Asigne una sesión al aula para poder agregar el enlace de la pizarra digital">
+                                    <i class="fas fa-chalkboard"></i>
                                 </button>
                                 {% endif %}
                                 <button class="btn btn-warning btn-sm" onclick="editClassroom({{ c|json_encode|e('html_attr') }})" title="{{ 'Edit'|get_plugin_lang('SchoolPlugin') }}">
@@ -147,6 +159,38 @@
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-dismiss="modal">{{ 'Close'|get_plugin_lang('SchoolPlugin') }}</button>
                 <button type="button" class="btn btn-primary" id="btnSaveClassroomMeet"><i class="fas fa-save mr-1"></i> Guardar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Pizarra digital (tizaia.app) Modal -->
+<style>
+    .btn-board-on  { background:#6d28d9; border-color:#6d28d9; color:#fff; }
+    .btn-board-on:hover { background:#5b21b6; border-color:#5b21b6; color:#fff; }
+    .btn-board-off { background:transparent; border-color:#6d28d9; color:#6d28d9; }
+    .btn-board-off:hover { background:#6d28d9; color:#fff; }
+</style>
+<div class="modal fade" id="classroomBoardModal" tabindex="-1" role="dialog" aria-labelledby="classroomBoardModalLabel" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="classroomBoardModalLabel"><i class="fas fa-chalkboard mr-1"></i> Pizarra digital (tizaia.app)</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted mb-2" id="classroomBoardName" style="font-size:13px;"></p>
+                <label for="classroomBoardUrl" class="font-weight-bold" style="font-size:13px;">Enlace de la pizarra</label>
+                <input type="url" id="classroomBoardUrl" class="form-control" placeholder="https://tizaia.app/..." autocomplete="off">
+                <small class="form-text text-muted">
+                    Docentes y alumnos de la sesión de esta aula verán el botón <strong>Pizarra</strong>.
+                    Deja el campo vacío y guarda para quitar el enlace.
+                </small>
+                <div id="classroomBoardError" class="alert alert-danger py-2 px-3 mt-2 mb-0 d-none" style="font-size:13px;"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">{{ 'Close'|get_plugin_lang('SchoolPlugin') }}</button>
+                <button type="button" class="btn btn-primary" id="btnSaveClassroomBoard"><i class="fas fa-save mr-1"></i> Guardar</button>
             </div>
         </div>
     </div>
@@ -317,6 +361,62 @@ function saveClassroom() {
                     b.classList.toggle('btn-outline-success', url === '');
                 });
                 $('#classroomMeetModal').modal('hide');
+            })
+            .catch(function () {
+                $error.textContent = 'Error de conexión. Inténtalo nuevamente.';
+                $error.classList.remove('d-none');
+            })
+            .then(function () { $saveBtn.disabled = false; });
+    });
+})();
+
+// ── Enlace de la pizarra digital (tizaia.app) de la sesión del aula ──
+(function () {
+    var _boardBtn = null;
+    var $input   = document.getElementById('classroomBoardUrl');
+    var $error   = document.getElementById('classroomBoardError');
+    var $saveBtn = document.getElementById('btnSaveClassroomBoard');
+
+    document.addEventListener('click', function (e) {
+        var btn = e.target.closest('.btn-classroom-board');
+        if (!btn) { return; }
+        _boardBtn = btn;
+        document.getElementById('classroomBoardName').textContent = btn.getAttribute('data-classroom-name');
+        $input.value = btn.getAttribute('data-board-url') || '';
+        $error.classList.add('d-none');
+        $('#classroomBoardModal').modal('show');
+    });
+
+    $('#classroomBoardModal').on('shown.bs.modal', function () { $input.focus(); $input.select(); });
+    $input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $saveBtn.click(); } });
+
+    $saveBtn.addEventListener('click', function () {
+        if (!_boardBtn) { return; }
+        var sessionId = _boardBtn.getAttribute('data-session-id');
+        var formData = new FormData();
+        formData.append('action', 'save_session_board');
+        formData.append('session_id', sessionId);
+        formData.append('board_url', $input.value.trim());
+
+        $saveBtn.disabled = true;
+        $error.classList.add('d-none');
+        fetch(ajaxUrl, { method: 'POST', body: formData, credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (!data.success) {
+                    $error.textContent = data.message || 'No se pudo guardar el enlace.';
+                    $error.classList.remove('d-none');
+                    return;
+                }
+                var url = data.board_url || '';
+                // Actualiza todas las aulas que comparten la misma sesión
+                document.querySelectorAll('.btn-classroom-board[data-session-id="' + sessionId + '"]').forEach(function (b) {
+                    b.setAttribute('data-board-url', url);
+                    b.setAttribute('title', url ? 'Pizarra digital: ' + url : 'Agregar enlace de la pizarra digital (tizaia.app)');
+                    b.classList.toggle('btn-board-on', url !== '');
+                    b.classList.toggle('btn-board-off', url === '');
+                });
+                $('#classroomBoardModal').modal('hide');
             })
             .catch(function () {
                 $error.textContent = 'Error de conexión. Inténtalo nuevamente.';

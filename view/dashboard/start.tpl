@@ -19,12 +19,23 @@
         {% for ms in meet_sessions %}
         <div class="dashboard-meet-item">
             <span class="meet-session-name"><i class="fas fa-chalkboard text-muted mr-1"></i> {{ ms.name }}</span>
-            <a href="{{ ms.meet_url }}" target="_blank" rel="noopener noreferrer"
-               class="btn-meet-join ml-auto" title="Entrar a la clase en Google Meet">
-                <span class="meet-live-dot"></span>
-                <i class="fas fa-video meet-icon"></i>
-                <span class="meet-label">¡Entrar a clase!</span>
-            </a>
+            <span class="ml-auto d-flex flex-wrap align-items-center" style="gap:10px;">
+                {% if ms.meet_url %}
+                <a href="{{ ms.meet_url }}" target="_blank" rel="noopener noreferrer"
+                   class="btn-meet-join" title="Entrar a la clase en Google Meet">
+                    <span class="meet-live-dot"></span>
+                    <i class="fas fa-video meet-icon"></i>
+                    <span class="meet-label">¡Entrar a clase!</span>
+                </a>
+                {% endif %}
+                {% if ms.board_url %}
+                <a href="{{ ms.board_url }}" target="_blank" rel="noopener noreferrer"
+                   class="btn-board-join" title="Abrir la pizarra digital de la clase">
+                    <i class="fas fa-chalkboard"></i>
+                    <span>Pizarra</span>
+                </a>
+                {% endif %}
+            </span>
         </div>
         {% endfor %}
     </div>

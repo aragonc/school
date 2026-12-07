@@ -1,4 +1,4 @@
-{% if meet_url %}{% include 'courses/meet_button_styles.tpl' %}{% endif %}
+{% if meet_url or board_url %}{% include 'courses/meet_button_styles.tpl' %}{% endif %}
 {% set session_image = '' %}
     {% for extra_field in session.extra_fields %}
         {% if extra_field.value.getField().getVariable() == 'image' %}
@@ -15,6 +15,13 @@
            <span class="meet-live-dot"></span>
            <i class="fas fa-video meet-icon"></i>
            <span class="meet-label">¡Entrar a clase!</span>
+       </a>
+       {% endif %}
+       {% if board_url %}
+       <a href="{{ board_url }}" target="_blank" rel="noopener noreferrer"
+          class="btn-board-join {% if not meet_url %}ml-auto{% endif %}" title="Abrir la pizarra digital de la clase">
+           <i class="fas fa-chalkboard"></i>
+           <span>Pizarra</span>
        </a>
        {% endif %}
     </div>

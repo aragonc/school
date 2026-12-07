@@ -183,6 +183,29 @@ switch ($action) {
         ]);
         break;
 
+    case 'save_session_board':
+        $sessionId = (int) ($_POST['session_id'] ?? 0);
+        if (!$sessionId) {
+            echo json_encode(['success' => false, 'message' => 'El aula no tiene una sesión asignada']);
+            break;
+        }
+        $schoolPlugin = SchoolPlugin::create();
+        $boardUrl = $schoolPlugin->normalizeBoardUrl((string) ($_POST['board_url'] ?? ''));
+        if ($boardUrl === null) {
+            echo json_encode([
+                'success' => false,
+                'message' => 'El enlace no es válido. Debe ser un enlace de una pizarra de tizaia.app, por ejemplo: https://tizaia.app/...',
+            ]);
+            break;
+        }
+        $saved = $schoolPlugin->saveSessionBoardUrl($sessionId, $boardUrl);
+        echo json_encode([
+            'success' => $saved,
+            'board_url' => $boardUrl,
+            'message' => $saved ? '' : 'No se pudo guardar el enlace',
+        ]);
+        break;
+
     case 'search_sessions':
         $query = $_GET['q'] ?? '';
         $sessions = AcademicManager::searchSessions($query);

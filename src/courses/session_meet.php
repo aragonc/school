@@ -1,7 +1,7 @@
 <?php
 /**
- * AJAX endpoint: enlace de Google Meet de una sesión (solo administradores).
- *   POST action=save  session_id, meet_url   → guarda el enlace ('' lo elimina)
+ * AJAX endpoint: enlaces de Google Meet y pizarra digital (tizaia.app) de una sesión (solo administradores).
+ *   POST action=save  session_id, meet_url[, board_url]   → guarda los enlaces ('' los elimina)
  */
 require_once __DIR__ . '/../../config.php';
 
@@ -45,12 +45,33 @@ if ($action === 'save') {
         exit;
     }
 
+    // La pizarra digital (tizaia.app) es opcional en la petición: solo se toca si viene el campo
+    $boardUrl = null;
+    if (isset($_POST['board_url'])) {
+        $boardUrl = $plugin->normalizeBoardUrl((string) $_POST['board_url']);
+        if ($boardUrl === null) {
+            echo json_encode([
+                'success' => false,
+                'message' => 'El enlace de la pizarra no es válido. Debe ser un enlace de tizaia.app, por ejemplo: https://tizaia.app/...',
+            ]);
+            exit;
+        }
+    }
+
     if (!$plugin->saveSessionMeetUrl($sessionId, $meetUrl)) {
         echo json_encode(['success' => false, 'message' => 'No se pudo guardar el enlace']);
         exit;
     }
+    if ($boardUrl !== null && !$plugin->saveSessionBoardUrl($sessionId, $boardUrl)) {
+        echo json_encode(['success' => false, 'message' => 'No se pudo guardar el enlace de la pizarra']);
+        exit;
+    }
 
-    echo json_encode(['success' => true, 'meet_url' => $meetUrl]);
+    echo json_encode([
+        'success' => true,
+        'meet_url' => $meetUrl,
+        'board_url' => $boardUrl ?? $plugin->getSessionBoardUrl($sessionId),
+    ]);
     exit;
 }
 
