@@ -26,6 +26,9 @@
                     <a class="dropdown-item" href="{{ _p.web_plugin }}school/src/academic/export_meet.php?year_id={{ year_id }}&format=pdf">
                         <i class="fas fa-file-pdf text-danger mr-1"></i> PDF
                     </a>
+                    <a class="dropdown-item" href="{{ _p.web_plugin }}school/src/academic/export_meet.php?year_id={{ year_id }}&format=docx">
+                        <i class="fas fa-file-word text-primary mr-1"></i> Word (.docx)
+                    </a>
                 </div>
             </div>
             {% endif %}
