@@ -154,6 +154,20 @@
                     <span class="session-header-icon d-md-none">{{ session.session_image_mobile }}</span>
                     <span class="session-header-name ml-2">{{ session.name }}</span>
                     <span class="ml-auto d-flex align-items-center" style="gap:10px;">
+                        <a href="{{ session.meet_url }}" target="_blank" rel="noopener noreferrer"
+                           class="btn btn-sm btn-meet-join {% if not session.meet_url %}d-none{% endif %}"
+                           data-meet-join="{{ session.id }}" title="Unirse a la clase en Google Meet">
+                            <i class="fas fa-video mr-1"></i><span class="d-none d-sm-inline">Unirse a Meet</span>
+                        </a>
+                        {% if session.can_edit_meet %}
+                        <button type="button" class="btn btn-sm btn-meet-config"
+                                data-session-id="{{ session.id }}"
+                                data-session-name="{{ session.name|e('html_attr') }}"
+                                data-meet-url="{{ session.meet_url|e('html_attr') }}"
+                                title="Configurar enlace de Google Meet">
+                            <i class="fas fa-cog"></i>
+                        </button>
+                        {% endif %}
                         <span class="badge badge-light session-count-badge">
                             <i class="fas fa-book-open mr-1"></i>{{ session.number_courses }}
                         </span>
@@ -558,6 +572,11 @@ a.course-card-header:hover {
                 </div>
             </div>
             <div class="card-footer">
+                <a href="{{ session.meet_url }}" target="_blank" rel="noopener noreferrer"
+                   class="btn btn-sm btn-block btn-meet-join mb-2 {% if not session.meet_url %}d-none{% endif %}"
+                   data-meet-join="{{ session.id }}">
+                    <i class="fas fa-video mr-1"></i> Unirse a Meet
+                </a>
                 <button type="button" class="btn btn-primary btn-sm btn-block btn-grid-goto-list"
                         data-anchor="category_{{ category.category_id }}">
                     <i class="fas fa-list mr-1"></i> Ver cursos
@@ -587,6 +606,102 @@ a.course-card-header:hover {
 {% if show_profile_completion_modal %}
 {% include 'profile/completion_modal.tpl' %}
 {% endif %}
+
+{# ── Modal: enlace de Google Meet de la sesión ── #}
+<style>
+    .btn-meet-join { background:#1e8e3e; border-color:#1e8e3e; color:#fff !important; font-weight:600; }
+    .btn-meet-join:hover { background:#188038; border-color:#188038; }
+    .btn-meet-config { background:rgba(255,255,255,.15); border:1px solid rgba(255,255,255,.4); color:#fff; }
+    .btn-meet-config:hover { background:rgba(255,255,255,.3); color:#fff; }
+</style>
+<div class="modal fade" id="modalSessionMeet" tabindex="-1" role="dialog" aria-labelledby="modalSessionMeetLabel" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalSessionMeetLabel">
+                    <i class="fas fa-video mr-1"></i> Enlace de Google Meet
+                </h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted mb-2" id="meetSessionName" style="font-size:13px;"></p>
+                <label for="meetUrlInput" class="font-weight-bold" style="font-size:13px;">Enlace de la reunión</label>
+                <input type="url" id="meetUrlInput" class="form-control"
+                       placeholder="https://meet.google.com/abc-defg-hij" autocomplete="off">
+                <small class="form-text text-muted">
+                    Los alumnos de esta sesión verán el botón <strong>Unirse a Meet</strong>.
+                    Deja el campo vacío y guarda para quitar el enlace.
+                </small>
+                <div id="meetError" class="alert alert-danger py-2 px-3 mt-2 mb-0 d-none" style="font-size:13px;"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-sm btn-secondary" data-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-sm btn-primary" id="btnSaveMeet">
+                    <i class="fas fa-save mr-1"></i> Guardar
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+    var MEET_ENDPOINT = '{{ _p.web_plugin }}school/src/courses/session_meet.php';
+    var _meetBtn = null;
+    var $input   = document.getElementById('meetUrlInput');
+    var $error   = document.getElementById('meetError');
+    var $saveBtn = document.getElementById('btnSaveMeet');
+
+    document.addEventListener('click', function (e) {
+        var btn = e.target.closest('.btn-meet-config');
+        if (!btn) { return; }
+        e.preventDefault();
+        _meetBtn = btn;
+        document.getElementById('meetSessionName').textContent = btn.getAttribute('data-session-name');
+        $input.value = btn.getAttribute('data-meet-url') || '';
+        $error.classList.add('d-none');
+        $('#modalSessionMeet').modal('show');
+    });
+
+    $('#modalSessionMeet').on('shown.bs.modal', function () { $input.focus(); });
+
+    $saveBtn.addEventListener('click', function () {
+        if (!_meetBtn) { return; }
+        var sessionId = _meetBtn.getAttribute('data-session-id');
+        var fd = new FormData();
+        fd.append('action', 'save');
+        fd.append('session_id', sessionId);
+        fd.append('meet_url', $input.value.trim());
+
+        $saveBtn.disabled = true;
+        $error.classList.add('d-none');
+        fetch(MEET_ENDPOINT, { method: 'POST', body: fd, credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (!data.success) {
+                    $error.textContent = data.message || 'No se pudo guardar el enlace.';
+                    $error.classList.remove('d-none');
+                    return;
+                }
+                var url = data.meet_url || '';
+                document.querySelectorAll('.btn-meet-config[data-session-id="' + sessionId + '"]').forEach(function (b) {
+                    b.setAttribute('data-meet-url', url);
+                });
+                document.querySelectorAll('[data-meet-join="' + sessionId + '"]').forEach(function (a) {
+                    a.setAttribute('href', url);
+                    a.classList.toggle('d-none', url === '');
+                });
+                $('#modalSessionMeet').modal('hide');
+            })
+            .catch(function () {
+                $error.textContent = 'Error de conexión. Inténtalo nuevamente.';
+                $error.classList.remove('d-none');
+            })
+            .then(function () { $saveBtn.disabled = false; });
+    });
+})();
+</script>
 
 {# ── Modal: agregar docente al curso ── #}
 <div class="modal fade" id="modalAssignCoach" tabindex="-1" role="dialog" aria-labelledby="modalAssignCoachLabel" aria-hidden="true">

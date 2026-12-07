@@ -1951,7 +1951,8 @@ class SchoolPlugin extends Plugin
                     WHEN s.id_coach = $userID THEN 'true'
                     WHEN srs.user_id = $userID AND srs.relation_type = 1 THEN 'true'
                     ELSE 'false'
-                END AS coach
+                END AS coach,
+                MAX(CASE WHEN scru.user_id IS NOT NULL THEN 1 ELSE 0 END) AS is_course_coach
             FROM $table_session s
             LEFT JOIN $table_session_user srs ON srs.session_id = s.id AND srs.user_id = $userID
             LEFT JOIN $table_session_course_user scru ON scru.session_id = s.id AND scru.user_id = $userID AND scru.status = 2
@@ -1988,6 +1989,10 @@ class SchoolPlugin extends Plugin
                 $row['session_image'] = self::get_svg_icon('course', $row['name'], 32);
                 $row['session_image_mobile'] = self::get_svg_icon('course', $row['name'], 22, true);
                 $row['certificate_url'] = api_get_path(WEB_PLUGIN_PATH) . 'school/src/certificate_regular.php?id_session=' . $row['id'];
+                $row['meet_url'] = $this->getSessionMeetUrl((int) $row['id']);
+                $row['can_edit_meet'] = $row['coach'] === 'true'
+                    || (int) $row['is_course_coach'] === 1
+                    || api_is_platform_admin();
                 if (is_null($row['id_category'])) {
                     $row['id_category'] = 4;
                     $row['category'] = self::get_lang('OnlineCourses');
@@ -2010,6 +2015,118 @@ class SchoolPlugin extends Plugin
             'categories' => $categories
         ];
 
+    }
+
+    // ==================== GOOGLE MEET POR SESIÓN ====================
+
+    const SESSION_MEET_FIELD = 'google_meet_url';
+
+    /**
+     * Crea (si no existe) el campo extra de sesión donde se guarda el enlace de Google Meet.
+     */
+    private function ensureSessionMeetField(): int
+    {
+        $extraField = new ExtraField('session');
+
+        return (int) $extraField->save([
+            'variable' => self::SESSION_MEET_FIELD,
+            'display_text' => 'Enlace de Google Meet',
+            'field_type' => ExtraField::FIELD_TYPE_TEXT,
+            'visible_to_self' => 1,
+            'visible_to_others' => 1,
+            'changeable' => 1,
+            'filter' => 0,
+        ]);
+    }
+
+    /**
+     * Devuelve el enlace de Google Meet de una sesión ('' si no tiene).
+     */
+    public function getSessionMeetUrl(int $sessionId): string
+    {
+        if ($sessionId <= 0) {
+            return '';
+        }
+        $fieldValue = new ExtraFieldValue('session');
+        $value = $fieldValue->get_values_by_handler_and_field_variable($sessionId, self::SESSION_MEET_FIELD);
+
+        return !empty($value['value']) ? (string) $value['value'] : '';
+    }
+
+    /**
+     * Normaliza y valida un enlace de Google Meet.
+     * Devuelve la URL normalizada, '' si viene vacía, o null si no es válida.
+     */
+    public function normalizeMeetUrl(string $url): ?string
+    {
+        $url = trim($url);
+        if ($url === '') {
+            return '';
+        }
+        if (!preg_match('#^https?://#i', $url)) {
+            $url = 'https://' . $url;
+        }
+        $parts = parse_url($url);
+        if (empty($parts['host']) || strtolower($parts['host']) !== 'meet.google.com') {
+            return null;
+        }
+        $path = $parts['path'] ?? '';
+        if ($path === '' || $path === '/') {
+            return null;
+        }
+        $normalized = 'https://meet.google.com' . $path;
+        if (!empty($parts['query'])) {
+            $normalized .= '?' . $parts['query'];
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * Indica si el usuario puede configurar el enlace de Meet de la sesión:
+     * administradores, tutor/coach general de la sesión o docentes de algún curso de la sesión.
+     */
+    public function canManageSessionMeet(int $sessionId, int $userId): bool
+    {
+        if ($sessionId <= 0 || $userId <= 0) {
+            return false;
+        }
+        if (api_is_platform_admin()) {
+            return true;
+        }
+        $tblSession = Database::get_main_table(TABLE_MAIN_SESSION);
+        $tblSessionUser = Database::get_main_table(TABLE_MAIN_SESSION_USER);
+        $tblSessionCourseUser = Database::get_main_table(TABLE_MAIN_SESSION_COURSE_USER);
+
+        $sql = "SELECT 1 FROM $tblSession WHERE id = $sessionId AND id_coach = $userId
+                UNION
+                SELECT 1 FROM $tblSessionUser
+                WHERE session_id = $sessionId AND user_id = $userId AND relation_type = 1
+                UNION
+                SELECT 1 FROM $tblSessionCourseUser
+                WHERE session_id = $sessionId AND user_id = $userId AND status = 2
+                LIMIT 1";
+
+        return Database::num_rows(Database::query($sql)) > 0;
+    }
+
+    /**
+     * Guarda (o borra, si $url es '') el enlace de Google Meet de una sesión.
+     */
+    public function saveSessionMeetUrl(int $sessionId, string $url): bool
+    {
+        $fieldId = $this->ensureSessionMeetField();
+        if (!$fieldId) {
+            return false;
+        }
+        $fieldValue = new ExtraFieldValue('session');
+        $fieldValue->save([
+            'field_id' => $fieldId,
+            'item_id' => $sessionId,
+            'value' => $url,
+        ]);
+
+        return true;
     }
 
     public function getBaseCoursesByUser($userID): array
