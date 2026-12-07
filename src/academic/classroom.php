@@ -42,6 +42,13 @@ $unsyncedCourses = !empty($classroom['session_id'])
     ? AcademicManager::getUnsyncedSessionCourses($classroomId, (int) $classroom['session_id'])
     : [];
 
+$meetUrl = '';
+if (!empty($classroom['session_id'])) {
+    $plugin->ensureSessionMeetField();
+    $meetUrl = $plugin->getSessionMeetUrl((int) $classroom['session_id']);
+}
+
+$plugin->assign('meet_url',        $meetUrl);
 $plugin->assign('classroom',       $classroom);
 $plugin->assign('students',        $students);
 $plugin->assign('auxiliaries',     $auxiliaries);

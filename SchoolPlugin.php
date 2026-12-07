@@ -2081,6 +2081,59 @@ class SchoolPlugin extends Plugin
     }
 
     /**
+     * Sesiones con enlace de Google Meet que debe ver el usuario en su dashboard:
+     * las sesiones en las que está inscrito (alumno, docente de curso o coach), más,
+     * para docentes, las sesiones de las aulas del año activo donde es tutor o auxiliar.
+     *
+     * @param array $categories Resultado de getSessionsByCategory()['categories']
+     */
+    public function getMeetSessionsForUser(int $userId, array $categories): array
+    {
+        $meetSessions = [];
+        foreach ($categories as $category) {
+            foreach ($category['sessions'] as $session) {
+                if (!empty($session['meet_url'])) {
+                    $meetSessions[(int) $session['id']] = [
+                        'id' => (int) $session['id'],
+                        'name' => $session['name'],
+                        'meet_url' => $session['meet_url'],
+                    ];
+                }
+            }
+        }
+
+        if ($userId > 0) {
+            $cTable = Database::get_main_table(self::TABLE_SCHOOL_ACADEMIC_CLASSROOM);
+            $auxTable = Database::get_main_table(self::TABLE_SCHOOL_ACADEMIC_CLASSROOM_AUXILIARY);
+            $yTable = Database::get_main_table(self::TABLE_SCHOOL_ACADEMIC_YEAR);
+            $sTable = Database::get_main_table(TABLE_MAIN_SESSION);
+            $sql = "SELECT DISTINCT s.id, s.name
+                    FROM $cTable c
+                    INNER JOIN $yTable y ON y.id = c.academic_year_id AND y.active = 1
+                    INNER JOIN $sTable s ON s.id = c.session_id
+                    LEFT JOIN $auxTable a ON a.classroom_id = c.id AND a.user_id = $userId
+                    WHERE c.tutor_id = $userId OR a.user_id IS NOT NULL";
+            $result = Database::query($sql);
+            while ($row = Database::fetch_array($result, 'ASSOC')) {
+                $sessionId = (int) $row['id'];
+                if (isset($meetSessions[$sessionId])) {
+                    continue;
+                }
+                $meetUrl = $this->getSessionMeetUrl($sessionId);
+                if ($meetUrl !== '') {
+                    $meetSessions[$sessionId] = [
+                        'id' => $sessionId,
+                        'name' => $row['name'],
+                        'meet_url' => $meetUrl,
+                    ];
+                }
+            }
+        }
+
+        return array_values($meetSessions);
+    }
+
+    /**
      * Solo los administradores de la plataforma pueden configurar el enlace de Meet.
      */
     public function canManageSessionMeet(): bool

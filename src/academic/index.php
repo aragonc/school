@@ -43,6 +43,15 @@ $grades = AcademicManager::getGrades(null, true);
 $sections = AcademicManager::getSections(true);
 $teachers = AcademicManager::getTeachers();
 
+// Enlace de Google Meet de la sesión vinculada a cada aula
+$plugin->ensureSessionMeetField();
+foreach ($classrooms as &$classroomRow) {
+    $classroomRow['meet_url'] = !empty($classroomRow['session_id'])
+        ? $plugin->getSessionMeetUrl((int) $classroomRow['session_id'])
+        : '';
+}
+unset($classroomRow);
+
 // Group classrooms by level
 $classroomsByLevel = [];
 foreach ($classrooms as $c) {

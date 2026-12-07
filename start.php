@@ -35,6 +35,9 @@ if ($enable) {
     $sessionsCategories = $plugin->getSessionsByCategory($userId);
     $countCourses = $sessionsCategories['total'];
 
+    // Sesiones con enlace de Google Meet (clases en vivo): alumnos y docentes
+    $meetSessions = $plugin->getMeetSessionsForUser((int) $userId, $sessionsCategories['categories'] ?? []);
+
     // Cursos base
     $showBaseCourses = $plugin->get('show_base_courses') == 'true';
     $totalBaseCourses = 0;
@@ -68,6 +71,7 @@ if ($enable) {
         fn($r) => in_array((int) date('N', strtotime($r['date'])), $allowedDow)
     ));
 
+    $plugin->assign('meet_sessions', $meetSessions);
     $plugin->assign('user_info', $userInfo);
     $plugin->assign('total_courses', $countCourses + $totalBaseCourses);
     $plugin->assign('total_history', $countHistory);

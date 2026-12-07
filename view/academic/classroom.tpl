@@ -159,6 +159,36 @@
             </div>
         </div>
         <div id="enroll-result" class="mt-2" style="display:none;"></div>
+
+        {# ── Enlace de Google Meet de la sesión ── #}
+        <hr class="my-3">
+        <div id="classroom-meet-box">
+            <label for="classroomMeetUrl" class="font-weight-bold mb-1" style="font-size:13px;">
+                <i class="fas fa-video text-success mr-1"></i> Enlace de Google Meet
+                <span id="classroomMeetStatus" class="badge ml-1 {{ meet_url ? 'badge-success' : 'badge-secondary' }}">
+                    {{ meet_url ? 'Configurado' : 'Sin enlace' }}
+                </span>
+            </label>
+            <div class="input-group input-group-sm">
+                <input type="url" id="classroomMeetUrl" class="form-control"
+                       value="{{ meet_url|e('html_attr') }}"
+                       placeholder="https://meet.google.com/abc-defg-hij" autocomplete="off">
+                <div class="input-group-append">
+                    <a id="classroomMeetOpen" href="{{ meet_url ? meet_url : '#' }}" target="_blank" rel="noopener noreferrer"
+                       class="btn btn-outline-secondary {% if not meet_url %}d-none{% endif %}" title="Abrir el Meet">
+                        <i class="fas fa-external-link-alt"></i>
+                    </a>
+                    <button type="button" class="btn btn-primary" id="btnSaveClassroomMeet">
+                        <i class="fas fa-save mr-1"></i> Guardar
+                    </button>
+                </div>
+            </div>
+            <small class="form-text text-muted">
+                Docentes y alumnos de esta sesión verán el botón <strong>¡Entrar a clase!</strong>.
+                Deja el campo vacío y guarda para quitar el enlace.
+            </small>
+            <div id="classroomMeetMsg" class="alert py-2 px-3 mt-2 mb-0 d-none" style="font-size:13px;"></div>
+        </div>
         {% else %}
         <p class="text-muted mb-0" style="font-size:13px;">
             <i class="fas fa-info-circle mr-1"></i> Sin sesión asignada. Asigna una sesión de Chamilo para luego inscribir a los alumnos del aula.
@@ -1097,6 +1127,53 @@ function enrollToSession() {
             }
         });
 }
+
+// ── Enlace de Google Meet de la sesión del aula ──
+(function () {
+    var $input = document.getElementById('classroomMeetUrl');
+    if (!$input) { return; }
+    var $save   = document.getElementById('btnSaveClassroomMeet');
+    var $open   = document.getElementById('classroomMeetOpen');
+    var $status = document.getElementById('classroomMeetStatus');
+    var $msg    = document.getElementById('classroomMeetMsg');
+
+    function showMsg(text, type) {
+        $msg.textContent = text;
+        $msg.className = 'alert alert-' + type + ' py-2 px-3 mt-2 mb-0';
+    }
+
+    $input.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); $save.click(); }
+    });
+
+    $save.addEventListener('click', function () {
+        var fd = new FormData();
+        fd.append('action', 'save_session_meet');
+        fd.append('session_id', {{ classroom.session_id|default(0) }});
+        fd.append('meet_url', $input.value.trim());
+
+        $save.disabled = true;
+        $msg.classList.add('d-none');
+        fetch(ajaxUrl, { method: 'POST', body: fd, credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (!data.success) {
+                    showMsg(data.message || 'No se pudo guardar el enlace.', 'danger');
+                    return;
+                }
+                var url = data.meet_url || '';
+                $input.value = url;
+                $open.setAttribute('href', url || '#');
+                $open.classList.toggle('d-none', url === '');
+                $status.textContent = url ? 'Configurado' : 'Sin enlace';
+                $status.classList.toggle('badge-success', url !== '');
+                $status.classList.toggle('badge-secondary', url === '');
+                showMsg(url ? 'Enlace de Google Meet guardado.' : 'Enlace de Google Meet eliminado.', 'success');
+            })
+            .catch(function () { showMsg('Error de conexión. Inténtalo nuevamente.', 'danger'); })
+            .then(function () { $save.disabled = false; });
+    });
+})();
 
 $('#sessionModal').on('hidden.bs.modal', function() {
     document.getElementById('session_search').value = '';

@@ -2,6 +2,35 @@
     <h4>{{ 'Welcome'|get_plugin_lang('SchoolPlugin') }}, {{ user_info.complete_name }}</h4>
 </div>
 
+{% if meet_sessions|length > 0 %}
+{% include 'courses/meet_button_styles.tpl' %}
+<style>
+    .dashboard-meet-card { border: 0; border-left: 5px solid #00c853; border-radius: 10px; }
+    .dashboard-meet-card .card-header { background: #e8f8ee; border-bottom: 0; color: #137333; font-weight: 700; }
+    .dashboard-meet-item { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 16px; }
+    .dashboard-meet-item + .dashboard-meet-item { border-top: 1px solid #eef1f4; }
+    .dashboard-meet-item .meet-session-name { font-weight: 600; color: #333; }
+</style>
+<div class="card dashboard-meet-card shadow mb-4">
+    <div class="card-header py-2">
+        <i class="fas fa-video mr-1"></i> Clases en vivo
+    </div>
+    <div class="card-body p-0">
+        {% for ms in meet_sessions %}
+        <div class="dashboard-meet-item">
+            <span class="meet-session-name"><i class="fas fa-chalkboard text-muted mr-1"></i> {{ ms.name }}</span>
+            <a href="{{ ms.meet_url }}" target="_blank" rel="noopener noreferrer"
+               class="btn-meet-join ml-auto" title="Entrar a la clase en Google Meet">
+                <span class="meet-live-dot"></span>
+                <i class="fas fa-video meet-icon"></i>
+                <span class="meet-label">¡Entrar a clase!</span>
+            </a>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
 <div class="row">
     <!-- Cursos activos -->
     <div class="col-md-3 col-sm-6 mb-4">

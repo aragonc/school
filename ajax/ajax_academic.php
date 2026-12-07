@@ -160,6 +160,29 @@ switch ($action) {
     // =========================================================================
     // CLASSROOM SESSION
     // =========================================================================
+    case 'save_session_meet':
+        $sessionId = (int) ($_POST['session_id'] ?? 0);
+        if (!$sessionId) {
+            echo json_encode(['success' => false, 'message' => 'El aula no tiene una sesión asignada']);
+            break;
+        }
+        $schoolPlugin = SchoolPlugin::create();
+        $meetUrl = $schoolPlugin->normalizeMeetUrl((string) ($_POST['meet_url'] ?? ''));
+        if ($meetUrl === null) {
+            echo json_encode([
+                'success' => false,
+                'message' => 'El enlace no es válido. Debe ser un enlace de Google Meet, por ejemplo: https://meet.google.com/abc-defg-hij',
+            ]);
+            break;
+        }
+        $saved = $schoolPlugin->saveSessionMeetUrl($sessionId, $meetUrl);
+        echo json_encode([
+            'success' => $saved,
+            'meet_url' => $meetUrl,
+            'message' => $saved ? '' : 'No se pudo guardar el enlace',
+        ]);
+        break;
+
     case 'search_sessions':
         $query = $_GET['q'] ?? '';
         $sessions = AcademicManager::searchSessions($query);
