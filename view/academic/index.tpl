@@ -13,9 +13,26 @@
                 {% endfor %}
             </select>
         </form>
-        <button class="btn btn-primary btn-sm" data-toggle="modal" data-target="#classroomModal" onclick="resetClassroomForm()">
-            <i class="fas fa-plus"></i> {{ 'AddClassroom'|get_plugin_lang('SchoolPlugin') }}
-        </button>
+        <div class="d-flex align-items-center">
+            {% if year_id %}
+            <div class="btn-group mr-2">
+                <button type="button" class="btn btn-success btn-sm dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                    <i class="fas fa-download"></i> Exportar enlaces Meet
+                </button>
+                <div class="dropdown-menu dropdown-menu-right">
+                    <a class="dropdown-item" href="{{ _p.web_plugin }}school/src/academic/export_meet.php?year_id={{ year_id }}&format=xlsx">
+                        <i class="fas fa-file-excel text-success mr-1"></i> Excel (.xlsx)
+                    </a>
+                    <a class="dropdown-item" href="{{ _p.web_plugin }}school/src/academic/export_meet.php?year_id={{ year_id }}&format=pdf">
+                        <i class="fas fa-file-pdf text-danger mr-1"></i> PDF
+                    </a>
+                </div>
+            </div>
+            {% endif %}
+            <button class="btn btn-primary btn-sm" data-toggle="modal" data-target="#classroomModal" onclick="resetClassroomForm()">
+                <i class="fas fa-plus"></i> {{ 'AddClassroom'|get_plugin_lang('SchoolPlugin') }}
+            </button>
+        </div>
     </div>
 </div>
 
