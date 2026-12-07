@@ -161,19 +161,21 @@
                             <i class="fas fa-video meet-icon"></i>
                             <span class="meet-label">¡Entrar a clase!</span>
                         </a>
-                        <a href="{{ session.board_url }}" target="_blank" rel="noopener noreferrer"
-                           class="btn-board-join {% if not session.board_url %}d-none{% endif %}"
-                           data-board-join="{{ session.id }}" title="Abrir la pizarra digital de la clase">
+                        <a href="{{ session.board_go_url }}" target="_blank" rel="noopener"
+                           class="btn-board-join {% if not session.can_open_board %}d-none{% endif %}"
+                           data-board-join="{{ session.id }}" data-board-always="{{ session.board_always_visible ? 1 : 0 }}"
+                           title="{{ session.board_url ? 'Abrir la pizarra digital de la clase' : 'Crear la pizarra digital de la clase' }}">
                             <i class="fas fa-chalkboard"></i>
                             <span>Pizarra</span>
                         </a>
-                        {% if session.can_edit_meet %}
+                        {% if session.can_edit_meet or session.can_edit_board %}
                         <button type="button" class="btn btn-sm btn-meet-config"
+                                data-can-meet="{{ session.can_edit_meet ? 1 : 0 }}"
                                 data-session-id="{{ session.id }}"
                                 data-session-name="{{ session.name|e('html_attr') }}"
                                 data-meet-url="{{ session.meet_url|e('html_attr') }}"
                                 data-board-url="{{ session.board_url|e('html_attr') }}"
-                                title="Configurar enlaces de Google Meet y pizarra digital">
+                                title="{{ session.can_edit_meet ? 'Configurar enlaces de Google Meet y pizarra digital' : 'Configurar el enlace de la pizarra digital' }}">
                             <i class="fas fa-cog"></i>
                         </button>
                         {% endif %}
@@ -588,9 +590,10 @@ a.course-card-header:hover {
                     <i class="fas fa-video meet-icon"></i>
                     <span class="meet-label">¡Entrar a clase!</span>
                 </a>
-                <a href="{{ session.board_url }}" target="_blank" rel="noopener noreferrer"
-                   class="btn-board-join btn-board-join-block mb-2 {% if not session.board_url %}d-none{% endif %}"
-                   data-board-join="{{ session.id }}" title="Abrir la pizarra digital de la clase">
+                <a href="{{ session.board_go_url }}" target="_blank" rel="noopener"
+                   class="btn-board-join btn-board-join-block mb-2 {% if not session.can_open_board %}d-none{% endif %}"
+                   data-board-join="{{ session.id }}" data-board-always="{{ session.board_always_visible ? 1 : 0 }}"
+                   title="{{ session.board_url ? 'Abrir la pizarra digital de la clase' : 'Crear la pizarra digital de la clase' }}">
                     <i class="fas fa-chalkboard"></i>
                     <span>Pizarra</span>
                 </a>
@@ -643,6 +646,7 @@ a.course-card-header:hover {
             </div>
             <div class="modal-body">
                 <p class="text-muted mb-2" id="meetSessionName" style="font-size:13px;"></p>
+                <div id="meetFieldsGroup" class="mb-3">
                 <label for="meetUrlInput" class="font-weight-bold" style="font-size:13px;">Enlace de la reunión</label>
                 <input type="url" id="meetUrlInput" class="form-control"
                        placeholder="https://meet.google.com/abc-defg-hij" autocomplete="off">
@@ -650,14 +654,15 @@ a.course-card-header:hover {
                     Los docentes y alumnos de esta sesión verán el botón <strong>¡Entrar a clase!</strong>.
                     Deja el campo vacío y guarda para quitar el enlace.
                 </small>
-                <label for="boardUrlInput" class="font-weight-bold mt-3" style="font-size:13px;">
+                </div>
+                <label for="boardUrlInput" class="font-weight-bold" style="font-size:13px;">
                     <i class="fas fa-chalkboard mr-1" style="color:#6d28d9;"></i> Pizarra digital (tizaia.app)
                 </label>
                 <input type="url" id="boardUrlInput" class="form-control"
-                       placeholder="https://tizaia.app/..." autocomplete="off">
+                       placeholder="https://tizaia.app/pizarras/..." autocomplete="off">
                 <small class="form-text text-muted">
-                    Los docentes y alumnos de esta sesión verán el botón <strong>Pizarra</strong>.
-                    Deja el campo vacío y guarda para quitar el enlace.
+                    Pega el enlace de una pizarra tuya de Tizaia, o déjalo vacío: al hacer clic en
+                    <strong>Pizarra</strong> se crea una nueva para la clase. Los alumnos entran sin volver a iniciar sesión.
                 </small>
                 <div id="meetError" class="alert alert-danger py-2 px-3 mt-2 mb-0 d-none" style="font-size:13px;"></div>
             </div>
@@ -674,6 +679,7 @@ a.course-card-header:hover {
 (function () {
     var MEET_ENDPOINT = '{{ _p.web_plugin }}school/src/courses/session_meet.php';
     var _meetBtn = null;
+    var _canMeet = false;
     var $input   = document.getElementById('meetUrlInput');
     var $boardInput = document.getElementById('boardUrlInput');
     var $error   = document.getElementById('meetError');
@@ -685,21 +691,24 @@ a.course-card-header:hover {
         e.preventDefault();
         _meetBtn = btn;
         document.getElementById('meetSessionName').textContent = btn.getAttribute('data-session-name');
+        _canMeet = btn.getAttribute('data-can-meet') === '1';
+        document.getElementById('meetFieldsGroup').classList.toggle('d-none', !_canMeet);
         $input.value = btn.getAttribute('data-meet-url') || '';
         $boardInput.value = btn.getAttribute('data-board-url') || '';
         $error.classList.add('d-none');
         $('#modalSessionMeet').modal('show');
     });
 
-    $('#modalSessionMeet').on('shown.bs.modal', function () { $input.focus(); });
+    $('#modalSessionMeet').on('shown.bs.modal', function () { (_canMeet ? $input : $boardInput).focus(); });
 
     $saveBtn.addEventListener('click', function () {
         if (!_meetBtn) { return; }
         var sessionId = _meetBtn.getAttribute('data-session-id');
         var fd = new FormData();
-        fd.append('action', 'save');
+        // Los docentes (no administradores) solo configuran la pizarra
+        fd.append('action', _canMeet ? 'save' : 'save_board');
         fd.append('session_id', sessionId);
-        fd.append('meet_url', $input.value.trim());
+        if (_canMeet) { fd.append('meet_url', $input.value.trim()); }
         fd.append('board_url', $boardInput.value.trim());
 
         $saveBtn.disabled = true;
@@ -712,20 +721,23 @@ a.course-card-header:hover {
                     $error.classList.remove('d-none');
                     return;
                 }
-                var url = data.meet_url || '';
                 var boardUrl = data.board_url || '';
                 document.querySelectorAll('.btn-meet-config[data-session-id="' + sessionId + '"]').forEach(function (b) {
-                    b.setAttribute('data-meet-url', url);
+                    if (_canMeet) { b.setAttribute('data-meet-url', data.meet_url || ''); }
                     b.setAttribute('data-board-url', boardUrl);
                 });
+                // El botón Pizarra abre board_go.php: solo cambia si se ve o no
                 document.querySelectorAll('[data-board-join="' + sessionId + '"]').forEach(function (a) {
-                    a.setAttribute('href', boardUrl);
-                    a.classList.toggle('d-none', boardUrl === '');
+                    a.classList.toggle('d-none', boardUrl === '' && a.getAttribute('data-board-always') !== '1');
+                    a.setAttribute('title', boardUrl ? 'Abrir la pizarra digital de la clase' : 'Crear la pizarra digital de la clase');
                 });
-                document.querySelectorAll('[data-meet-join="' + sessionId + '"]').forEach(function (a) {
-                    a.setAttribute('href', url);
-                    a.classList.toggle('d-none', url === '');
-                });
+                if (_canMeet) {
+                    var url = data.meet_url || '';
+                    document.querySelectorAll('[data-meet-join="' + sessionId + '"]').forEach(function (a) {
+                        a.setAttribute('href', url);
+                        a.classList.toggle('d-none', url === '');
+                    });
+                }
                 $('#modalSessionMeet').modal('hide');
             })
             .catch(function () {

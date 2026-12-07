@@ -65,7 +65,14 @@ if(class_exists('SencePlugin')){
 }
 
 $plugin->assign('meet_url', $plugin->getSessionMeetUrl((int) $sessionId));
-$plugin->assign('board_url', $plugin->getSessionBoardUrl((int) $sessionId));
+$homeBoardUrl = $plugin->getSessionBoardUrl((int) $sessionId);
+$plugin->assign('board_url', $homeBoardUrl);
+$plugin->assign('board_go_url', $plugin->getSessionBoardGoUrl((int) $sessionId));
+// Los docentes de la sesión ven el botón aunque aún no haya pizarra (se crea al hacer clic)
+$plugin->assign('can_open_board', (int) $sessionId > 0 && (
+    $homeBoardUrl !== ''
+    || ($plugin->isBoardSsoEnabled() && $plugin->isSessionTeacher((int) api_get_user_id(), (int) $sessionId))
+));
 $plugin->assign('session', $session);
 $plugin->assign('intro_text', $introText);
 $plugin->assign('course', $courseInfo);

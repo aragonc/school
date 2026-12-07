@@ -28,9 +28,9 @@
                     <span class="meet-label">¡Entrar a clase!</span>
                 </a>
                 {% endif %}
-                {% if ms.board_url %}
-                <a href="{{ ms.board_url }}" target="_blank" rel="noopener noreferrer"
-                   class="btn-board-join" title="Abrir la pizarra digital de la clase">
+                {% if ms.can_open_board %}
+                <a href="{{ ms.board_go_url }}" target="_blank" rel="noopener"
+                   class="btn-board-join" title="{{ ms.board_url ? 'Abrir la pizarra digital de la clase' : 'Crear la pizarra digital de la clase' }}">
                     <i class="fas fa-chalkboard"></i>
                     <span>Pizarra</span>
                 </a>

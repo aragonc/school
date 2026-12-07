@@ -115,6 +115,15 @@ class SchoolPlugin extends Plugin
                 ],
                 'google_client_id' => 'text',
                 'google_client_secret' => 'text',
+                'tizaia_url' => 'text',
+                'tizaia_sso_secret' => 'text',
+                'tizaia_student_role' => [
+                    'type' => 'select',
+                    'options' => [
+                        'lector' => 'Solo ver',
+                        'editor' => 'Ver y editar',
+                    ],
+                ],
                 'show_suspension_notice' => 'boolean',
                 'suspension_notice_message' => 'wysiwyg',
             ])
@@ -1991,6 +2000,12 @@ class SchoolPlugin extends Plugin
                 $row['certificate_url'] = api_get_path(WEB_PLUGIN_PATH) . 'school/src/certificate_regular.php?id_session=' . $row['id'];
                 $row['meet_url'] = $this->getSessionMeetUrl((int) $row['id']);
                 $row['board_url'] = $this->getSessionBoardUrl((int) $row['id']);
+                $row['is_board_teacher'] = $this->isSessionTeacher((int) $userID, (int) $row['id']);
+                $row['board_go_url'] = $this->getSessionBoardGoUrl((int) $row['id']);
+                // Los docentes ven siempre el botón (si no hay pizarra, se crea al hacer clic)
+                $row['can_open_board'] = $row['board_url'] !== '' || ($row['is_board_teacher'] && $this->isBoardSsoEnabled());
+                $row['can_edit_board'] = $isAdmin || $row['is_board_teacher'];
+                $row['board_always_visible'] = $row['is_board_teacher'] && $this->isBoardSsoEnabled();
                 $row['can_edit_meet'] = $isAdmin;
                 if (is_null($row['id_category'])) {
                     $row['id_category'] = 4;
@@ -2093,12 +2108,14 @@ class SchoolPlugin extends Plugin
         $meetSessions = [];
         foreach ($categories as $category) {
             foreach ($category['sessions'] as $session) {
-                if (!empty($session['meet_url']) || !empty($session['board_url'])) {
+                if (!empty($session['meet_url']) || !empty($session['can_open_board'])) {
                     $meetSessions[(int) $session['id']] = [
                         'id' => (int) $session['id'],
                         'name' => $session['name'],
                         'meet_url' => $session['meet_url'] ?? '',
                         'board_url' => $session['board_url'] ?? '',
+                        'board_go_url' => $this->getSessionBoardGoUrl((int) $session['id']),
+                        'can_open_board' => !empty($session['can_open_board']),
                     ];
                 }
             }
@@ -2123,12 +2140,16 @@ class SchoolPlugin extends Plugin
                 }
                 $meetUrl = $this->getSessionMeetUrl($sessionId);
                 $boardUrl = $this->getSessionBoardUrl($sessionId);
-                if ($meetUrl !== '' || $boardUrl !== '') {
+                // Tutor o auxiliar del aula: puede crear la pizarra aunque aún no exista
+                $canOpenBoard = $boardUrl !== '' || $this->isBoardSsoEnabled();
+                if ($meetUrl !== '' || $canOpenBoard) {
                     $meetSessions[$sessionId] = [
                         'id' => $sessionId,
                         'name' => $row['name'],
                         'meet_url' => $meetUrl,
                         'board_url' => $boardUrl,
+                        'board_go_url' => $this->getSessionBoardGoUrl($sessionId),
+                        'can_open_board' => $canOpenBoard,
                     ];
                 }
             }
@@ -2218,14 +2239,18 @@ class SchoolPlugin extends Plugin
             return null;
         }
         $host = strtolower($parts['host']);
-        if ($host !== 'tizaia.app' && substr($host, -strlen('.tizaia.app')) !== '.tizaia.app') {
+        $configuredHost = strtolower((string) parse_url($this->getTizaiaBaseUrl(), PHP_URL_HOST));
+        if ($host !== 'tizaia.app' && substr($host, -strlen('.tizaia.app')) !== '.tizaia.app' && $host !== $configuredHost) {
             return null;
         }
         $path = $parts['path'] ?? '';
         if (($path === '' || $path === '/') && empty($parts['query']) && empty($parts['fragment'])) {
             return null;
         }
-        $normalized = 'https://' . $host . ($path === '' ? '/' : $path);
+        $port = !empty($parts['port']) ? ':' . (int) $parts['port'] : '';
+        // Una instalación local (sin HTTPS) conserva su esquema
+        $scheme = ($host === $configuredHost && stripos($this->getTizaiaBaseUrl(), 'http://') === 0) ? 'http' : 'https';
+        $normalized = $scheme . '://' . $host . $port . ($path === '' ? '/' : $path);
         if (!empty($parts['query'])) {
             $normalized .= '?' . $parts['query'];
         }
@@ -2253,6 +2278,131 @@ class SchoolPlugin extends Plugin
         ]);
 
         return true;
+    }
+
+    /**
+     * Dirección de Tizaia (sin barra final).
+     */
+    public function getTizaiaBaseUrl(): string
+    {
+        $url = trim((string) $this->get('tizaia_url'));
+
+        return rtrim($url !== '' ? $url : 'https://tizaia.app', '/');
+    }
+
+    /**
+     * Si está configurada la clave compartida con Tizaia (ingreso sin volver a iniciar sesión).
+     */
+    public function isBoardSsoEnabled(): bool
+    {
+        // Tizaia (HS256) solo acepta claves de 32 caracteres o más
+        return strlen(trim((string) $this->get('tizaia_sso_secret'))) >= 32;
+    }
+
+    /**
+     * Código de la pizarra (ULID) de un enlace https://tizaia.app/pizarras/{codigo}; '' si no lo es.
+     */
+    public function getBoardCodeFromUrl(string $url): string
+    {
+        $path = (string) parse_url($url, PHP_URL_PATH);
+        if (preg_match('#/pizarras/([0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26})/?$#', $path, $m)) {
+            return strtolower($m[1]);
+        }
+
+        return '';
+    }
+
+    /**
+     * Nuevo código de pizarra (ULID en minúsculas, como los genera Tizaia).
+     */
+    public function generateBoardCode(): string
+    {
+        $alphabet = '0123456789abcdefghjkmnpqrstvwxyz';
+        $time = (int) floor(microtime(true) * 1000);
+        $code = '';
+        for ($i = 0; $i < 10; $i++) {
+            $code = $alphabet[$time % 32] . $code;
+            $time = intdiv($time, 32);
+        }
+        for ($i = 0; $i < 16; $i++) {
+            $code .= $alphabet[random_int(0, 31)];
+        }
+
+        return $code;
+    }
+
+    /**
+     * Si el usuario enseña en la sesión: coach general, docente (coach) de un curso de la sesión,
+     * o tutor/auxiliar de un aula vinculada a la sesión.
+     */
+    public function isSessionTeacher(int $userId, int $sessionId): bool
+    {
+        if ($userId <= 0 || $sessionId <= 0) {
+            return false;
+        }
+
+        $sessionTable = Database::get_main_table(TABLE_MAIN_SESSION);
+        $sessionCourseUserTable = Database::get_main_table(TABLE_MAIN_SESSION_COURSE_USER);
+        $classroomTable = Database::get_main_table(self::TABLE_SCHOOL_ACADEMIC_CLASSROOM);
+        $auxTable = Database::get_main_table(self::TABLE_SCHOOL_ACADEMIC_CLASSROOM_AUXILIARY);
+
+        $sql = "SELECT 1 FROM $sessionTable WHERE id = $sessionId AND id_coach = $userId
+                UNION
+                SELECT 1 FROM $sessionCourseUserTable WHERE session_id = $sessionId AND user_id = $userId AND status = 2
+                UNION
+                SELECT 1 FROM $classroomTable c
+                    LEFT JOIN $auxTable a ON a.classroom_id = c.id AND a.user_id = $userId
+                    WHERE c.session_id = $sessionId AND (c.tutor_id = $userId OR a.user_id IS NOT NULL)
+                LIMIT 1";
+
+        return Database::num_rows(Database::query($sql)) > 0;
+    }
+
+    /**
+     * Si el usuario puede configurar el enlace de la pizarra de la sesión: administradores y docentes de la sesión.
+     */
+    public function canManageSessionBoard(int $sessionId, ?int $userId = null): bool
+    {
+        return api_is_platform_admin()
+            || $this->isSessionTeacher($userId ?? (int) api_get_user_id(), $sessionId);
+    }
+
+    /**
+     * Enlace que abre la pizarra de la sesión pasando por board_go.php (ingreso sin volver a iniciar sesión).
+     */
+    public function getSessionBoardGoUrl(int $sessionId): string
+    {
+        return api_get_path(WEB_PLUGIN_PATH) . 'school/src/courses/board_go.php?session_id=' . $sessionId;
+    }
+
+    /**
+     * URL de ingreso a Tizaia con un token firmado (HS256, 2 minutos, de un solo uso) que identifica al usuario.
+     *
+     * @param array $userInfo   Resultado de api_get_user_info()
+     * @param bool  $isTeacher  Docente de la sesión: puede crear la pizarra y vincularla al aula
+     */
+    public function buildBoardSsoUrl(array $userInfo, string $boardCode, bool $isTeacher, string $title): string
+    {
+        $now = time();
+        $studentRole = $this->get('tizaia_student_role') === 'editor' ? 'editor' : 'lector';
+        $payload = [
+            'iss' => 'chamilo',
+            'aud' => 'tizaia',
+            'iat' => $now,
+            'exp' => $now + 120,
+            'jti' => bin2hex(random_bytes(16)),
+            'email' => (string) ($userInfo['email'] ?? ''),
+            'nombres' => (string) ($userInfo['firstname'] ?? ''),
+            'apellidos' => (string) ($userInfo['lastname'] ?? ''),
+            'tipo' => ($isTeacher || (int) ($userInfo['status'] ?? 0) === COURSEMANAGER) ? 'docente' : 'estudiante',
+            'pizarra' => $boardCode,
+            'rol' => ($isTeacher || api_is_platform_admin()) ? 'editor' : $studentRole,
+            'docente' => $isTeacher,
+            'titulo' => $title,
+        ];
+        $token = \Firebase\JWT\JWT::encode($payload, trim((string) $this->get('tizaia_sso_secret')), 'HS256');
+
+        return $this->getTizaiaBaseUrl() . '/aula-virtual?token=' . urlencode($token);
     }
 
     public function getBaseCoursesByUser($userID): array
