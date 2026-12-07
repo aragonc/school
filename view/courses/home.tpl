@@ -1,3 +1,4 @@
+{% if meet_url %}{% include 'courses/meet_button_styles.tpl' %}{% endif %}
 {% set session_image = '' %}
     {% for extra_field in session.extra_fields %}
         {% if extra_field.value.getField().getVariable() == 'image' %}
@@ -6,8 +7,16 @@
 {% endfor %}
 
 <div class="card card-home">
-    <div class="card-header">
-       {{ icon_course }} {{ course.name }}
+    <div class="card-header d-flex flex-wrap align-items-center" style="gap:10px;">
+       <span>{{ icon_course }} {{ course.name }}</span>
+       {% if meet_url %}
+       <a href="{{ meet_url }}" target="_blank" rel="noopener noreferrer"
+          class="btn-meet-join ml-auto" title="Entrar a la clase en Google Meet">
+           <span class="meet-live-dot"></span>
+           <i class="fas fa-video meet-icon"></i>
+           <span class="meet-label">¡Entrar a clase!</span>
+       </a>
+       {% endif %}
     </div>
     <div class="card-body py-0 px-0 py-md-4">
         <div class="container p-0">

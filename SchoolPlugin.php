@@ -1951,8 +1951,7 @@ class SchoolPlugin extends Plugin
                     WHEN s.id_coach = $userID THEN 'true'
                     WHEN srs.user_id = $userID AND srs.relation_type = 1 THEN 'true'
                     ELSE 'false'
-                END AS coach,
-                MAX(CASE WHEN scru.user_id IS NOT NULL THEN 1 ELSE 0 END) AS is_course_coach
+                END AS coach
             FROM $table_session s
             LEFT JOIN $table_session_user srs ON srs.session_id = s.id AND srs.user_id = $userID
             LEFT JOIN $table_session_course_user scru ON scru.session_id = s.id AND scru.user_id = $userID AND scru.status = 2
@@ -1969,6 +1968,7 @@ class SchoolPlugin extends Plugin
 
         // Aquí obtenemos todos los resultados primero
         $rows = $result->fetchAll(PDO::FETCH_ASSOC);
+        $isAdmin = api_is_platform_admin();
 
         if (count($rows) > 0) {
 
@@ -1990,9 +1990,7 @@ class SchoolPlugin extends Plugin
                 $row['session_image_mobile'] = self::get_svg_icon('course', $row['name'], 22, true);
                 $row['certificate_url'] = api_get_path(WEB_PLUGIN_PATH) . 'school/src/certificate_regular.php?id_session=' . $row['id'];
                 $row['meet_url'] = $this->getSessionMeetUrl((int) $row['id']);
-                $row['can_edit_meet'] = $row['coach'] === 'true'
-                    || (int) $row['is_course_coach'] === 1
-                    || api_is_platform_admin();
+                $row['can_edit_meet'] = $isAdmin;
                 if (is_null($row['id_category'])) {
                     $row['id_category'] = 4;
                     $row['category'] = self::get_lang('OnlineCourses');
@@ -2024,7 +2022,7 @@ class SchoolPlugin extends Plugin
     /**
      * Crea (si no existe) el campo extra de sesión donde se guarda el enlace de Google Meet.
      */
-    private function ensureSessionMeetField(): int
+    public function ensureSessionMeetField(): int
     {
         $extraField = new ExtraField('session');
 
@@ -2083,31 +2081,11 @@ class SchoolPlugin extends Plugin
     }
 
     /**
-     * Indica si el usuario puede configurar el enlace de Meet de la sesión:
-     * administradores, tutor/coach general de la sesión o docentes de algún curso de la sesión.
+     * Solo los administradores de la plataforma pueden configurar el enlace de Meet.
      */
-    public function canManageSessionMeet(int $sessionId, int $userId): bool
+    public function canManageSessionMeet(): bool
     {
-        if ($sessionId <= 0 || $userId <= 0) {
-            return false;
-        }
-        if (api_is_platform_admin()) {
-            return true;
-        }
-        $tblSession = Database::get_main_table(TABLE_MAIN_SESSION);
-        $tblSessionUser = Database::get_main_table(TABLE_MAIN_SESSION_USER);
-        $tblSessionCourseUser = Database::get_main_table(TABLE_MAIN_SESSION_COURSE_USER);
-
-        $sql = "SELECT 1 FROM $tblSession WHERE id = $sessionId AND id_coach = $userId
-                UNION
-                SELECT 1 FROM $tblSessionUser
-                WHERE session_id = $sessionId AND user_id = $userId AND relation_type = 1
-                UNION
-                SELECT 1 FROM $tblSessionCourseUser
-                WHERE session_id = $sessionId AND user_id = $userId AND status = 2
-                LIMIT 1";
-
-        return Database::num_rows(Database::query($sql)) > 0;
+        return api_is_platform_admin();
     }
 
     /**

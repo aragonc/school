@@ -31,6 +31,10 @@ if ($enable) {
             }
         }
     }
+    if (api_is_platform_admin()) {
+        // Crea el campo extra de sesión "google_meet_url" (visible también al editar la sesión en Chamilo)
+        $plugin->ensureSessionMeetField();
+    }
     $countries = $plugin->getCountriesData();
     $sessionsCategories = $plugin->getSessionsByCategory($userId);
     $countCourses = $sessionsCategories['total'];

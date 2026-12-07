@@ -1,6 +1,6 @@
 <?php
 /**
- * AJAX endpoint: enlace de Google Meet de una sesión.
+ * AJAX endpoint: enlace de Google Meet de una sesión (solo administradores).
  *   POST action=save  session_id, meet_url   → guarda el enlace ('' lo elimina)
  */
 require_once __DIR__ . '/../../config.php';
@@ -30,7 +30,7 @@ if (!$sessionId) {
     exit;
 }
 
-if (!$plugin->canManageSessionMeet($sessionId, $currentUserId)) {
+if (!$plugin->canManageSessionMeet()) {
     echo json_encode(['success' => false, 'message' => 'No autorizado']);
     exit;
 }

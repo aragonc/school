@@ -155,9 +155,11 @@
                     <span class="session-header-name ml-2">{{ session.name }}</span>
                     <span class="ml-auto d-flex align-items-center" style="gap:10px;">
                         <a href="{{ session.meet_url }}" target="_blank" rel="noopener noreferrer"
-                           class="btn btn-sm btn-meet-join {% if not session.meet_url %}d-none{% endif %}"
-                           data-meet-join="{{ session.id }}" title="Unirse a la clase en Google Meet">
-                            <i class="fas fa-video mr-1"></i><span class="d-none d-sm-inline">Unirse a Meet</span>
+                           class="btn-meet-join {% if not session.meet_url %}d-none{% endif %}"
+                           data-meet-join="{{ session.id }}" title="Entrar a la clase en Google Meet">
+                            <span class="meet-live-dot"></span>
+                            <i class="fas fa-video meet-icon"></i>
+                            <span class="meet-label">¡Entrar a clase!</span>
                         </a>
                         {% if session.can_edit_meet %}
                         <button type="button" class="btn btn-sm btn-meet-config"
@@ -573,9 +575,11 @@ a.course-card-header:hover {
             </div>
             <div class="card-footer">
                 <a href="{{ session.meet_url }}" target="_blank" rel="noopener noreferrer"
-                   class="btn btn-sm btn-block btn-meet-join mb-2 {% if not session.meet_url %}d-none{% endif %}"
-                   data-meet-join="{{ session.id }}">
-                    <i class="fas fa-video mr-1"></i> Unirse a Meet
+                   class="btn-meet-join btn-meet-join-block mb-2 {% if not session.meet_url %}d-none{% endif %}"
+                   data-meet-join="{{ session.id }}" title="Entrar a la clase en Google Meet">
+                    <span class="meet-live-dot"></span>
+                    <i class="fas fa-video meet-icon"></i>
+                    <span class="meet-label">¡Entrar a clase!</span>
                 </a>
                 <button type="button" class="btn btn-primary btn-sm btn-block btn-grid-goto-list"
                         data-anchor="category_{{ category.category_id }}">
@@ -608,9 +612,8 @@ a.course-card-header:hover {
 {% endif %}
 
 {# ── Modal: enlace de Google Meet de la sesión ── #}
+{% include 'courses/meet_button_styles.tpl' %}
 <style>
-    .btn-meet-join { background:#1e8e3e; border-color:#1e8e3e; color:#fff !important; font-weight:600; }
-    .btn-meet-join:hover { background:#188038; border-color:#188038; }
     .btn-meet-config { background:rgba(255,255,255,.15); border:1px solid rgba(255,255,255,.4); color:#fff; }
     .btn-meet-config:hover { background:rgba(255,255,255,.3); color:#fff; }
 </style>
@@ -631,7 +634,7 @@ a.course-card-header:hover {
                 <input type="url" id="meetUrlInput" class="form-control"
                        placeholder="https://meet.google.com/abc-defg-hij" autocomplete="off">
                 <small class="form-text text-muted">
-                    Los alumnos de esta sesión verán el botón <strong>Unirse a Meet</strong>.
+                    Los docentes y alumnos de esta sesión verán el botón <strong>¡Entrar a clase!</strong>.
                     Deja el campo vacío y guarda para quitar el enlace.
                 </small>
                 <div id="meetError" class="alert alert-danger py-2 px-3 mt-2 mb-0 d-none" style="font-size:13px;"></div>
